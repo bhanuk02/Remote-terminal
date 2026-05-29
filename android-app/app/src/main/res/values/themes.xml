@@ -1,0 +1,48 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.RemoteTerminal" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">#4ec9b0</item>
+        <item name="colorPrimaryVariant">#3a9a87</item>
+        <item name="colorOnPrimary">#000000</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">#0e639c</item>
+        <item name="colorSecondaryVariant">#1177bb</item>
+        <item name="colorOnSecondary">#ffffff</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
+        <!-- Background colors -->
+        <item name="android:windowBackground">#1e1e1e</item>
+        <item name="android:colorBackground">#1e1e1e</item>
+        <item name="colorSurface">#2d2d2d</item>
+        <item name="colorOnSurface">#d4d4d4</item>
+        <item name="colorOnBackground">#d4d4d4</item>
+        <!-- Text colors -->
+        <item name="android:textColorPrimary">#d4d4d4</item>
+        <item name="android:textColorSecondary">#808080</item>
+        <!-- Customize your theme here. -->
+    </style>
+
+    <!-- Theme for activities with custom toolbar -->
+    <style name="Theme.RemoteTerminal.NoActionBar" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">#4ec9b0</item>
+        <item name="colorPrimaryVariant">#3a9a87</item>
+        <item name="colorOnPrimary">#000000</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">#0e639c</item>
+        <item name="colorSecondaryVariant">#1177bb</item>
+        <item name="colorOnSecondary">#ffffff</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
+        <!-- Background colors -->
+        <item name="android:windowBackground">#1e1e1e</item>
+        <item name="android:colorBackground">#1e1e1e</item>
+        <item name="colorSurface">#2d2d2d</item>
+        <item name="colorOnSurface">#d4d4d4</item>
+        <item name="colorOnBackground">#d4d4d4</item>
+        <!-- Text colors -->
+        <item name="android:textColorPrimary">#d4d4d4</item>
+        <item name="android:textColorSecondary">#808080</item>
+    </style>
+</resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    
+    <item
+        android:id="@+id/action_clear"
+        android:icon="@android:drawable/ic_menu_delete"
+        android:title="Clear"
+        app:showAsAction="ifRoom" />
+    
+    <item
+        android:id="@+id/action_reconnect"
+        android:icon="@android:drawable/ic_menu_rotate"
+        android:title="Reconnect"
+        app:showAsAction="ifRoom" />
+    
+    <item
+        android:id="@+id/action_keyboard"
+        android:icon="@android:drawable/ic_menu_edit"
+        android:title="Show Keyboard"
+        app:showAsAction="never" />
+    
+    <item
+        android:id="@+id/action_settings"
+        android:icon="@android:drawable/ic_menu_preferences"
+        android:title="@string/settings"
+        app:showAsAction="never" />
+    
+    <item
+        android:id="@+id/action_logout"
+        android:icon="@android:drawable/ic_menu_close_clear_cancel"
+        android:title="Logout"
+        app:showAsAction="never" />
+</menu>

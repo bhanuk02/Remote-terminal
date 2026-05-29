@@ -1,0 +1,11 @@
+
+## This file must *NOT* be checked into Version Control Systems,
+# as it contains information specific to your local configuration.
+#
+# Location of the Android SDK. This is used by Android Studio.
+# For Windows: C\:\\Users\\YourUsername\\AppData\\Local\\Android\\Sdk
+# For macOS: /Users/YourUsername/Library/Android/sdk
+# For Linux: /home/YourUsername/Android/Sdk
+#
+# Example:
+sdk.dir=/Users/YourUsername/Library/Android/sdk

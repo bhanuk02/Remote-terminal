@@ -1,0 +1,346 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Remote Terminal Interface</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            padding: 15px 20px;
+            background-color: #2d2d2d;
+            border-bottom: 1px solid #3e3e3e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            color: #4ec9b0;
+            font-size: 20px;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .connected {
+            background-color: #4ec9b0;
+        }
+
+        .disconnected {
+            background-color: #d16969;
+        }
+
+        button {
+            padding: 6px 12px;
+            background-color: #0e639c;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            border-radius: 3px;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: #1177bb;
+        }
+
+        button.danger {
+            background-color: #d16969;
+        }
+
+        button.danger:hover {
+            background-color: #e57373;
+        }
+
+        .terminal-container {
+            flex: 1;
+            padding: 10px;
+            overflow: hidden;
+        }
+
+        #terminal {
+            width: 100%;
+            height: 100%;
+        }
+
+        .info-box {
+            padding: 8px 20px;
+            background-color: #2d2d2d;
+            border-bottom: 1px solid #3e3e3e;
+            font-size: 11px;
+            color: #808080;
+        }
+
+        /* Mobile Arrow Keys */
+        .mobile-controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+            z-index: 1000;
+        }
+
+        .arrow-row {
+            display: flex;
+            justify-content: center;
+            gap: 5px;
+        }
+
+        .arrow-btn {
+            width: 50px;
+            height: 50px;
+            background-color: rgba(78, 201, 176, 0.8);
+            color: white;
+            border: 2px solid rgba(78, 201, 176, 1);
+            border-radius: 8px;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            transition: all 0.1s;
+        }
+
+        .arrow-btn:active {
+            background-color: rgba(78, 201, 176, 1);
+            transform: scale(0.95);
+        }
+
+        .arrow-btn.disabled {
+            opacity: 0.3;
+            pointer-events: none;
+        }
+
+        /* Show on mobile/touch devices */
+        @media (max-width: 768px), (hover: none) and (pointer: coarse) {
+            .mobile-controls {
+                display: flex;
+            }
+            
+            .terminal-container {
+                padding-bottom: 140px; /* Make room for controls */
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🖥️ Remote Terminal - Full PTY</h1>
+        <div class="status">
+            <span>
+                <span class="status-indicator" id="statusIndicator"></span>
+                <span id="statusText">Connecting...</span>
+            </span>
+            <button onclick="logout()" class="danger">Logout</button>
+        </div>
+    </div>
+
+    <div class="info-box">
+        ℹ️ Complete terminal emulation with xterm.js + node-pty. All keypresses sent directly. Works like a real terminal!
+    </div>
+
+    <div class="terminal-container">
+        <div id="terminal"></div>
+    </div>
+
+    <!-- Mobile Arrow Key Controls -->
+    <div class="mobile-controls" id="mobileControls">
+        <div class="arrow-row">
+            <button class="arrow-btn" onclick="sendArrowKey('up')" ontouchstart="sendArrowKey('up')">▲</button>
+        </div>
+        <div class="arrow-row">
+            <button class="arrow-btn" onclick="sendArrowKey('left')" ontouchstart="sendArrowKey('left')">◀</button>
+            <button class="arrow-btn" onclick="sendArrowKey('down')" ontouchstart="sendArrowKey('down')">▼</button>
+            <button class="arrow-btn" onclick="sendArrowKey('right')" ontouchstart="sendArrowKey('right')">▶</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+    <script>
+        const { Terminal } = window;
+
+        let ws;
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+
+        // Create terminal instance
+        const term = new Terminal({
+            cursorBlink: true,
+            fontSize: 14,
+            fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+            theme: {
+                background: '#1e1e1e',
+                foreground: '#d4d4d4',
+                cursor: '#4ec9b0',
+                black: '#000000',
+                red: '#cd3131',
+                green: '#0dbc79',
+                yellow: '#e5e510',
+                blue: '#2472c8',
+                magenta: '#bc3fbc',
+                cyan: '#11a8cd',
+                white: '#e5e5e5',
+                brightBlack: '#666666',
+                brightRed: '#f14c4c',
+                brightGreen: '#23d18b',
+                brightYellow: '#f5f543',
+                brightBlue: '#3b8eea',
+                brightMagenta: '#d670d6',
+                brightCyan: '#29b8db',
+                brightWhite: '#e5e5e5'
+            },
+            allowProposedApi: true
+        });
+
+        // Mount terminal
+        term.open(document.getElementById('terminal'));
+        
+        // Simple resize function
+        function fitTerminal() {
+            const terminalEl = document.getElementById('terminal');
+            const width = terminalEl.offsetWidth;
+            const height = terminalEl.offsetHeight;
+            const cols = Math.floor(width / 9);
+            const rows = Math.floor(height / 17);
+            term.resize(cols, rows);
+        }
+        
+        fitTerminal();
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            fitTerminal();
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'resize',
+                    cols: term.cols,
+                    rows: term.rows
+                }));
+            }
+        });
+
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${window.location.host}`);
+
+            ws.onopen = () => {
+                statusIndicator.className = 'status-indicator connected';
+                statusText.textContent = 'Connected';
+                
+                // Send initial terminal size
+                ws.send(JSON.stringify({
+                    type: 'resize',
+                    cols: term.cols,
+                    rows: term.rows
+                }));
+            };
+
+            ws.onclose = () => {
+                statusIndicator.className = 'status-indicator disconnected';
+                statusText.textContent = 'Disconnected - Reconnecting...';
+                term.writeln('\r\n\x1b[31m[Disconnected]\x1b[0m');
+                setTimeout(connectWebSocket, 2000);
+            };
+
+            ws.onerror = () => {
+                term.writeln('\r\n\x1b[31m[Connection Error]\x1b[0m');
+            };
+
+            ws.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                if (message.type === 'output') {
+                    term.write(message.data);
+                }
+            };
+        }
+
+        // Handle terminal input - send every keypress directly to PTY
+        term.onData((data) => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'input',
+                    input: data
+                }));
+            }
+        });
+
+        function logout() {
+            if (ws) {
+                ws.close();
+            }
+            window.location.href = '/logout';
+        }
+
+        // Send arrow key to terminal
+        function sendArrowKey(direction) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                const arrowKeys = {
+                    'up': '\x1b[A',
+                    'down': '\x1b[B',
+                    'right': '\x1b[C',
+                    'left': '\x1b[D'
+                };
+                
+                const key = arrowKeys[direction];
+                if (key) {
+                    ws.send(JSON.stringify({
+                        type: 'input',
+                        input: key
+                    }));
+                }
+            }
+        }
+
+        // Connect on load
+        connectWebSocket();
+
+        // Initial fit
+        setTimeout(() => {
+            fitTerminal();
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'resize',
+                    cols: term.cols,
+                    rows: term.rows
+                }));
+            }
+        }, 100);
+    </script>
+</body>
+</html>
