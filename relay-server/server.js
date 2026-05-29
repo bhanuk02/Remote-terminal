@@ -1,9 +1,9 @@
 /**
- * Relay/Bridge Server
- * 
+ * Simple Relay/Bridge Server
+ *
  * Deploy this on a VPS/cloud server with public IP
- * This server acts as a bridge between your local terminal and remote clients
- * 
+ * This server acts as a simple bridge - just relays messages between local terminal and clients
+ *
  * Architecture:
  * Local Terminal → WebSocket → Relay Server → WebSocket → Android App
  */
@@ -18,24 +18,14 @@ const wss = new WebSocket.Server({ server });
 
 const PORT = process.env.PORT || 8080;
 
-// Store connections with authentication
-const terminals = new Map(); // terminalId -> { ws: WebSocket, secretKey: string }
-const clients = new Map();   // terminalId -> Set<WebSocket> (from apps/browsers)
-
-// Generate unique terminal IDs
-function generateTerminalId() {
-    return Math.random().toString(36).substring(2, 15);
-}
-
-// Generate secure random key for terminal registration
-function generateSecretKey() {
-    return require('crypto').randomBytes(32).toString('hex');
-}
+// Store connections - no authentication, just relay
+const terminals = new Map(); // username -> WebSocket (from local server)
+const clients = new Map();   // username -> Set<WebSocket> (from apps/browsers)
 
 wss.on('connection', (ws, req) => {
     console.log('New connection from:', req.socket.remoteAddress);
     
-    let terminalId = null;
+    let username = null;
     let connectionType = null; // 'terminal' or 'client'
     
     ws.on('message', (data) => {
@@ -45,90 +35,88 @@ wss.on('connection', (ws, req) => {
             // Handle registration
             if (message.type === 'register') {
                 connectionType = message.role; // 'terminal' or 'client'
+                username = message.username;
+                
+                if (!username) {
+                    ws.send(JSON.stringify({
+                        type: 'error',
+                        message: 'Username is required'
+                    }));
+                    ws.close(1008, 'Username required');
+                    return;
+                }
                 
                 if (connectionType === 'terminal') {
-                    // Local terminal server connecting with secret key
-                    terminalId = message.terminalId || generateTerminalId();
-                    const secretKey = message.secretKey || generateSecretKey();
+                    // Local terminal server connecting - check if username is available
+                    if (terminals.has(username)) {
+                        ws.send(JSON.stringify({
+                            type: 'error',
+                            message: 'Username already registered. Please choose another.'
+                        }));
+                        ws.close(1008, 'Username taken');
+                        console.log(`❌ Terminal registration failed: Username '${username}' already taken`);
+                        return;
+                    }
                     
-                    terminals.set(terminalId, {
-                        ws: ws,
-                        secretKey: secretKey
-                    });
+                    terminals.set(username, ws);
                     
-                    if (!clients.has(terminalId)) {
-                        clients.set(terminalId, new Set());
+                    if (!clients.has(username)) {
+                        clients.set(username, new Set());
                     }
                     
                     ws.send(JSON.stringify({
                         type: 'registered',
-                        terminalId: terminalId,
-                        secretKey: secretKey,  // Send back to terminal (save this!)
+                        username: username,
                         role: 'terminal'
                     }));
                     
-                    console.log(`✅ Terminal registered: ${terminalId}`);
-                    console.log(`🔑 Secret Key: ${secretKey}`);
+                    console.log(`✅ Terminal registered: ${username}`);
                     
                 } else if (connectionType === 'client') {
-                    // Client (app/browser) connecting with secret key
-                    terminalId = message.terminalId;
-                    const clientKey = message.secretKey;
-                    
-                    // Verify terminal exists and key matches
-                    const terminal = terminals.get(terminalId);
+                    // Client (app/browser) connecting
+                    const terminal = terminals.get(username);
                     
                     if (!terminal) {
                         ws.send(JSON.stringify({
                             type: 'error',
-                            message: 'Terminal not found. Please check Terminal ID.'
+                            message: 'Terminal not found. Please check username.'
                         }));
                         ws.close(1008, 'Terminal not found');
-                        console.log(`❌ Client rejected: Terminal ${terminalId} not found`);
+                        console.log(`❌ Client rejected: Terminal '${username}' not found`);
                         return;
                     }
                     
-                    if (terminal.secretKey !== clientKey) {
-                        ws.send(JSON.stringify({
-                            type: 'error',
-                            message: 'Invalid secret key. Access denied.'
-                        }));
-                        ws.close(1008, 'Invalid secret key');
-                        console.log(`❌ Client rejected: Invalid key for terminal ${terminalId}`);
-                        return;
+                    // No authentication - just connect
+                    if (!clients.has(username)) {
+                        clients.set(username, new Set());
                     }
                     
-                    // Key verified! Allow connection
-                    if (!clients.has(terminalId)) {
-                        clients.set(terminalId, new Set());
-                    }
-                    
-                    clients.get(terminalId).add(ws);
+                    clients.get(username).add(ws);
                     
                     ws.send(JSON.stringify({
                         type: 'registered',
-                        terminalId: terminalId,
+                        username: username,
                         role: 'client',
                         connected: true
                     }));
                     
-                    console.log(`✅ Client authenticated and connected to terminal: ${terminalId}`);
+                    console.log(`✅ Client connected to terminal: ${username}`);
                     
                     // Notify terminal about new client
-                    if (terminal.ws && terminal.ws.readyState === WebSocket.OPEN) {
-                        terminal.ws.send(JSON.stringify({
+                    if (terminal && terminal.readyState === WebSocket.OPEN) {
+                        terminal.send(JSON.stringify({
                             type: 'client_connected',
-                            clientCount: clients.get(terminalId).size
+                            clientCount: clients.get(username).size
                         }));
                     }
                 }
                 return;
             }
             
-            // Forward messages
+            // Forward messages - simple relay, no filtering
             if (connectionType === 'terminal') {
                 // Forward terminal output to all clients
-                const clientSet = clients.get(terminalId);
+                const clientSet = clients.get(username);
                 if (clientSet) {
                     clientSet.forEach(client => {
                         if (client.readyState === WebSocket.OPEN) {
@@ -139,9 +127,9 @@ wss.on('connection', (ws, req) => {
                 
             } else if (connectionType === 'client') {
                 // Forward client input to terminal
-                const terminal = terminals.get(terminalId);
-                if (terminal && terminal.ws && terminal.ws.readyState === WebSocket.OPEN) {
-                    terminal.ws.send(data);
+                const terminal = terminals.get(username);
+                if (terminal && terminal.readyState === WebSocket.OPEN) {
+                    terminal.send(data);
                 } else {
                     ws.send(JSON.stringify({
                         type: 'error',
@@ -156,12 +144,12 @@ wss.on('connection', (ws, req) => {
     });
     
     ws.on('close', () => {
-        if (connectionType === 'terminal' && terminalId) {
-            console.log(`Terminal disconnected: ${terminalId}`);
-            terminals.delete(terminalId);
+        if (connectionType === 'terminal' && username) {
+            console.log(`Terminal disconnected: ${username}`);
+            terminals.delete(username);
             
             // Notify all clients
-            const clientSet = clients.get(terminalId);
+            const clientSet = clients.get(username);
             if (clientSet) {
                 clientSet.forEach(client => {
                     if (client.readyState === WebSocket.OPEN) {
@@ -172,14 +160,14 @@ wss.on('connection', (ws, req) => {
                 });
             }
             
-        } else if (connectionType === 'client' && terminalId) {
-            console.log(`Client disconnected from terminal: ${terminalId}`);
-            const clientSet = clients.get(terminalId);
+        } else if (connectionType === 'client' && username) {
+            console.log(`Client disconnected from terminal: ${username}`);
+            const clientSet = clients.get(username);
             if (clientSet) {
                 clientSet.delete(ws);
                 
                 // Notify terminal about client count
-                const terminal = terminals.get(terminalId);
+                const terminal = terminals.get(username);
                 if (terminal && terminal.readyState === WebSocket.OPEN) {
                     terminal.send(JSON.stringify({
                         type: 'client_disconnected',
@@ -206,9 +194,9 @@ app.get('/health', (req, res) => {
 
 // List active terminals (for debugging)
 app.get('/terminals', (req, res) => {
-    const terminalList = Array.from(terminals.keys()).map(id => ({
-        id,
-        clients: clients.get(id)?.size || 0
+    const terminalList = Array.from(terminals.keys()).map(username => ({
+        username,
+        clients: clients.get(username)?.size || 0
     }));
     res.json(terminalList);
 });

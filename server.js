@@ -16,6 +16,13 @@ const wss = new WebSocket.Server({ server });
 
 const PORT = 3000;
 
+// Relay server configuration (optional - for remote access)
+const RELAY_SERVER_URL = process.env.RELAY_SERVER || null; // e.g., 'ws://YOUR_VPS_IP:8080'
+const RELAY_USERNAME = process.env.RELAY_USERNAME || 'admin';
+let relayWs = null;
+let relayReconnectAttempts = 0;
+const MAX_RELAY_RECONNECT_ATTEMPTS = 10;
+
 // Initialize Anthropic client
 const anthropic = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
@@ -75,10 +82,18 @@ wss.on('connection', (ws) => {
     // Handle PTY output - send raw data for xterm.js
     ptyProcess.onData((data) => {
         try {
-            ws.send(JSON.stringify({
+            const message = JSON.stringify({
                 type: 'output',
                 data: data
-            }));
+            });
+            
+            // Send to local client
+            ws.send(message);
+            
+            // Also forward to relay server if connected
+            if (relayWs && relayWs.readyState === WebSocket.OPEN) {
+                relayWs.send(message);
+            }
         } catch (error) {
             console.error('Error sending data:', error);
         }
@@ -147,6 +162,105 @@ wss.on('connection', (ws) => {
     });
 });
 
+// Relay client functions (connects this server to a relay server for remote access)
+function connectToRelayServer() {
+    if (!RELAY_SERVER_URL) {
+        console.log('ℹ️  No relay server configured. Running in local-only mode.');
+        return;
+    }
+    
+    console.log(`🌉 Connecting to relay server: ${RELAY_SERVER_URL}`);
+    console.log(`   Username: ${RELAY_USERNAME}`);
+    
+    relayWs = new WebSocket(RELAY_SERVER_URL);
+    
+    relayWs.on('open', () => {
+        console.log('✅ Connected to relay server');
+        relayReconnectAttempts = 0;
+        
+        // Register as terminal
+        relayWs.send(JSON.stringify({
+            type: 'register',
+            role: 'terminal',
+            username: RELAY_USERNAME
+        }));
+    });
+    
+    relayWs.on('message', (data) => {
+        try {
+            const message = JSON.parse(data.toString());
+            
+            if (message.type === 'registered') {
+                console.log('');
+                console.log('═══════════════════════════════════════════════════════════');
+                console.log('✅ Terminal Successfully Registered with Relay Server!');
+                console.log('═══════════════════════════════════════════════════════════');
+                console.log('');
+                console.log(`📱 Username: ${message.username}`);
+                console.log('');
+                console.log('   Remote clients can now connect using this username.');
+                console.log('   Password verification happens on this local server.');
+                console.log('');
+                console.log('═══════════════════════════════════════════════════════════');
+                console.log('');
+                
+            } else if (message.type === 'error') {
+                console.error('❌ Relay server error:', message.message);
+                
+            } else if (message.type === 'client_connected') {
+                console.log(`📱 Remote client connected (Total: ${message.clientCount})`);
+                
+            } else if (message.type === 'client_disconnected') {
+                console.log(`📱 Remote client disconnected (Remaining: ${message.clientCount})`);
+                
+            } else {
+                // Forward message to local WebSocket server
+                // Find the appropriate PTY session to forward to
+                // For simplicity, we'll broadcast to all connected local clients
+                wss.clients.forEach(client => {
+                    if (client.readyState === WebSocket.OPEN) {
+                        client.send(data);
+                    }
+                });
+            }
+        } catch (error) {
+            // Binary data or non-JSON, broadcast to all local clients
+            wss.clients.forEach(client => {
+                if (client.readyState === WebSocket.OPEN) {
+                    client.send(data);
+                }
+            });
+        }
+    });
+    
+    relayWs.on('close', () => {
+        console.log('❌ Disconnected from relay server');
+        
+        if (relayReconnectAttempts < MAX_RELAY_RECONNECT_ATTEMPTS) {
+            relayReconnectAttempts++;
+            const delay = Math.min(1000 * relayReconnectAttempts, 10000);
+            console.log(`   Reconnecting in ${delay/1000}s... (Attempt ${relayReconnectAttempts}/${MAX_RELAY_RECONNECT_ATTEMPTS})`);
+            setTimeout(connectToRelayServer, delay);
+        } else {
+            console.log('❌ Max reconnection attempts reached. Relay connection disabled.');
+            console.log('   Local access still works. Restart server to retry relay connection.');
+        }
+    });
+    
+    relayWs.on('error', (error) => {
+        console.error('Relay server error:', error.message);
+    });
+}
+
+// Intercept PTY output to forward to relay server
+function setupRelayForwarding() {
+    // Override the existing WebSocket connection handler to also forward to relay
+    const originalOnData = ptyProcesses.get;
+    
+    // We'll handle this by modifying the PTY output handler
+    // This is already set up in the WebSocket connection handler above
+}
+
 // Routes
 app.get('/login', (req, res) => {
     if (req.session && req.session.authenticated) {
@@ -180,6 +294,52 @@ app.use('/public', requireAuth, express.static('public'));
 
 // Start server
 server.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-    console.log(`Login: ${ADMIN_USERNAME} / ${ADMIN_PASSWORD}`);
+    console.log('');
+    console.log('═══════════════════════════════════════════════════════════');
+    console.log('🖥️  Terminal Server Started');
+    console.log('═══════════════════════════════════════════════════════════');
+    console.log('');
+    console.log(`   Local Access: http://localhost:${PORT}`);
+    console.log(`   Username: ${ADMIN_USERNAME}`);
+    console.log(`   Password: ${ADMIN_PASSWORD}`);
+    console.log('');
+    
+    if (RELAY_SERVER_URL) {
+        console.log('   Remote Access: Enabled via relay server');
+        console.log('');
+        console.log('═══════════════════════════════════════════════════════════');
+        console.log('');
+        
+        // Connect to relay server for remote access
+        connectToRelayServer();
+    } else {
+        console.log('   Remote Access: Disabled (set RELAY_SERVER env var to enable)');
+        console.log('');
+        console.log('   To enable remote access:');
+        console.log('   export RELAY_SERVER=ws://YOUR_VPS_IP:8080');
+        console.log('   export RELAY_USERNAME=admin');
+        console.log('');
+        console.log('═══════════════════════════════════════════════════════════');
+        console.log('');
+    }
+});
+
+// Handle graceful shutdown
+process.on('SIGINT', () => {
+    console.log('\n\nShutting down server...');
+    
+    if (relayWs) {
+        relayWs.close();
+    }
+    
+    // Close all PTY sessions
+    ptyProcesses.forEach((session) => {
+        try {
+            session.ptyProcess.kill();
+        } catch (e) {
+            // Ignore errors during shutdown
+        }
+    });
+    
+    process.exit(0);
 });

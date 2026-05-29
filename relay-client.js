@@ -1,8 +1,10 @@
 /**
- * Relay Client - Connects your local terminal to the relay server
- * 
+ * Simple Relay Client - Connects your local terminal to the relay server
+ *
  * Run this on your local computer alongside your terminal server
  * It creates a bridge between your local server and the remote relay server
+ *
+ * No tokens or secret keys - just a unique username
  */
 
 const WebSocket = require('ws');
@@ -10,23 +12,20 @@ const WebSocket = require('ws');
 // Configuration
 const RELAY_SERVER_URL = process.env.RELAY_SERVER || 'ws://YOUR_VPS_IP:8080';
 const LOCAL_SERVER_URL = 'ws://localhost:3000';
-const TERMINAL_ID = process.env.TERMINAL_ID || `terminal-${Date.now()}`;
-const SECRET_KEY = process.env.SECRET_KEY || null; // Optional: use your own key
+const USERNAME = process.env.USERNAME || 'admin'; // Use unique username
 
 let relayWs = null;
 let localWs = null;
 let reconnectAttempts = 0;
 const MAX_RECONNECT_ATTEMPTS = 10;
-let registeredSecretKey = null; // Store the secret key from server
 
-console.log('🌉 Terminal Relay Client');
-console.log('========================');
+console.log('🌉 Simple Terminal Relay Client');
+console.log('================================');
 console.log(`Relay Server: ${RELAY_SERVER_URL}`);
 console.log(`Local Server: ${LOCAL_SERVER_URL}`);
-console.log(`Terminal ID: ${TERMINAL_ID}`);
-if (SECRET_KEY) {
-    console.log(`Using custom secret key: ${SECRET_KEY}`);
-}
+console.log(`Username: ${USERNAME}`);
+console.log('');
+console.log('⚠️  Make sure your username is unique!');
 console.log('');
 
 function connectToRelay() {
@@ -38,17 +37,12 @@ function connectToRelay() {
         console.log('✅ Connected to relay server');
         reconnectAttempts = 0;
         
-        // Register as terminal with optional secret key
+        // Register as terminal with username (no secret keys)
         const registerMsg = {
             type: 'register',
             role: 'terminal',
-            terminalId: TERMINAL_ID
+            username: USERNAME
         };
-        
-        // Include secret key if provided, otherwise server generates one
-        if (SECRET_KEY) {
-            registerMsg.secretKey = SECRET_KEY;
-        }
         
         relayWs.send(JSON.stringify(registerMsg));
     });
@@ -58,27 +52,25 @@ function connectToRelay() {
             const message = JSON.parse(data.toString());
             
             if (message.type === 'registered') {
-                registeredSecretKey = message.secretKey;
-                
                 console.log('');
                 console.log('═══════════════════════════════════════════════════════════');
                 console.log('✅ Terminal Successfully Registered!');
                 console.log('═══════════════════════════════════════════════════════════');
                 console.log('');
-                console.log(`📱 Terminal ID: ${message.terminalId}`);
-                console.log(`🔑 Secret Key:  ${registeredSecretKey}`);
+                console.log(`📱 Username: ${message.username}`);
                 console.log('');
-                console.log('⚠️  IMPORTANT: Save both values! Clients need them to connect.');
-                console.log('');
-                console.log('Share these with your Android app/clients:');
-                console.log(`  Terminal ID: ${message.terminalId}`);
-                console.log(`  Secret Key:  ${registeredSecretKey}`);
+                console.log('Share this username with your clients to connect.');
+                console.log('Password verification happens on your local server.');
                 console.log('');
                 console.log('═══════════════════════════════════════════════════════════');
                 console.log('');
                 
                 // Now connect to local terminal server
                 connectToLocalServer();
+                
+            } else if (message.type === 'error') {
+                console.error('❌ Registration error:', message.message);
+                process.exit(1);
                 
             } else if (message.type === 'client_connected') {
                 console.log(`📱 Client connected (Total: ${message.clientCount})`);

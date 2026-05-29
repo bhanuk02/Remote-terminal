@@ -1,0 +1,185 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Relay Client Example</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .container {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 8px;
+        }
+        input, button {
+            padding: 10px;
+            margin: 5px;
+            font-size: 14px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        #status {
+            margin: 20px 0;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        #terminal {
+            background: #000;
+            color: #0f0;
+            padding: 20px;
+            border-radius: 4px;
+            min-height: 400px;
+            font-family: monospace;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌉 Simple Relay Client</h1>
+        
+        <div>
+            <label>Relay Server URL:</label><br>
+            <input type="text" id="relayUrl" value="ws://YOUR_VPS_IP:8080" style="width: 300px;">
+        </div>
+        
+        <div>
+            <label>Username:</label><br>
+            <input type="text" id="username" value="admin" placeholder="Enter username">
+        </div>
+        
+        <div>
+            <button onclick="connect()">Connect</button>
+            <button onclick="disconnect()">Disconnect</button>
+        </div>
+        
+        <div id="status" class="disconnected">Disconnected</div>
+        
+        <div id="terminal"></div>
+        
+        <div>
+            <input type="text" id="command" placeholder="Type command and press Enter" style="width: 600px;">
+            <button onclick="sendCommand()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        
+        function connect() {
+            const relayUrl = document.getElementById('relayUrl').value;
+            const username = document.getElementById('username').value;
+            
+            if (!username) {
+                alert('Please enter a username');
+                return;
+            }
+            
+            ws = new WebSocket(relayUrl);
+            
+            ws.onopen = () => {
+                console.log('Connected to relay server');
+                
+                // Register as client
+                ws.send(JSON.stringify({
+                    type: 'register',
+                    role: 'client',
+                    username: username
+                }));
+            };
+            
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.type === 'registered') {
+                        document.getElementById('status').className = 'connected';
+                        document.getElementById('status').textContent = `Connected as: ${data.username}`;
+                        console.log('Registered with relay server');
+                        
+                    } else if (data.type === 'error') {
+                        alert('Error: ' + data.message);
+                        
+                    } else if (data.type === 'output') {
+                        // Display terminal output
+                        const terminal = document.getElementById('terminal');
+                        terminal.textContent += data.data;
+                        terminal.scrollTop = terminal.scrollHeight;
+                        
+                    } else if (data.type === 'terminal_disconnected') {
+                        alert('Terminal disconnected');
+                    }
+                } catch (error) {
+                    console.error('Error processing message:', error);
+                }
+            };
+            
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+            
+            ws.onclose = () => {
+                document.getElementById('status').className = 'disconnected';
+                document.getElementById('status').textContent = 'Disconnected';
+                console.log('Disconnected from relay server');
+            };
+        }
+        
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+        
+        function sendCommand() {
+            const commandInput = document.getElementById('command');
+            const command = commandInput.value;
+            
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                alert('Not connected to relay server');
+                return;
+            }
+            
+            if (!command) return;
+            
+            // Send command
+            ws.send(JSON.stringify({
+                type: 'command',
+                command: command
+            }));
+            
+            commandInput.value = '';
+        }
+        
+        // Send command on Enter key
+        document.getElementById('command').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendCommand();
+            }
+        });
+    </script>
+</body>
+</html>
