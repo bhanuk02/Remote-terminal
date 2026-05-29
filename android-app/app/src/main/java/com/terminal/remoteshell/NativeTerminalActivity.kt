@@ -45,7 +45,12 @@ class NativeTerminalActivity : AppCompatActivity() {
             wsManager?.sendInput(input)
         }
 
-        // Update terminal size when layout changes
+        // Keep the PTY in sync with the actual rendered geometry. Sending the initial
+        // dimensions once via post() wasn't enough — the first layout pass often gave
+        // us (80, 24) defaults, leaving the PTY with the wrong size after real layout.
+        binding.terminalView.onResizeListener = { cols, rows ->
+            wsManager?.resize(cols, rows)
+        }
         binding.terminalView.post {
             val (cols, rows) = binding.terminalView.getTerminalSize()
             wsManager?.resize(cols, rows)
@@ -188,19 +193,19 @@ class NativeTerminalActivity : AppCompatActivity() {
 
     // Arrow key button handlers
     fun onArrowUpClick(view: View) {
-        wsManager?.sendInput("\u001b[A")
+        wsManager?.sendInput("" + binding.terminalView.keyForArrow('A'))
     }
 
     fun onArrowDownClick(view: View) {
-        wsManager?.sendInput("\u001b[B")
+        wsManager?.sendInput("" + binding.terminalView.keyForArrow('B'))
     }
 
     fun onArrowLeftClick(view: View) {
-        wsManager?.sendInput("\u001b[D")
+        wsManager?.sendInput("" + binding.terminalView.keyForArrow('D'))
     }
 
     fun onArrowRightClick(view: View) {
-        wsManager?.sendInput("\u001b[C")
+        wsManager?.sendInput("" + binding.terminalView.keyForArrow('C'))
     }
 
     fun onTabClick(view: View) {

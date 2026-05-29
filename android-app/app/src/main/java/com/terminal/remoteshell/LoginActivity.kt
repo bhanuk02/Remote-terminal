@@ -144,7 +144,7 @@ class LoginActivity : AppCompatActivity() {
         // Check user preference for terminal type
         val prefs = getSharedPreferences("terminal_prefs", Context.MODE_PRIVATE)
         val useNativeTerminal = prefs.getBoolean("use_native_terminal", true)
-        
+
         val intent = if (useNativeTerminal) {
             Intent(this, NativeTerminalActivity::class.java)
         } else {
