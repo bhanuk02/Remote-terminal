@@ -1,13 +1,13 @@
 {
-  "name": "terminal-relay-server",
+  "name": "remote-relay-server",
   "version": "1.0.0",
-  "description": "Relay/Bridge server for remote terminal access",
+  "description": "WebSocket relay server - deploy on Render",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
     "express": "^4.18.2",
-    "ws": "^8.14.2"
+    "ws": "^8.16.0"
   }
 }
