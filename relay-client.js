@@ -8,7 +8,7 @@
 const WebSocket = require('ws');
 
 // Configuration
-const RELAY_SERVER_URL = process.env.RELAY_SERVER || 'ws://YOUR_VPS_IP:8080';
+const RELAY_SERVER_URL = process.env.RELAY_SERVER || 'ws://https://remote-relay-service.vercel.app:8080';
 const LOCAL_SERVER_URL = 'ws://localhost:3000';
 const TERMINAL_ID = process.env.TERMINAL_ID || `terminal-${Date.now()}`;
 const SECRET_KEY = process.env.SECRET_KEY || null; // Optional: use your own key

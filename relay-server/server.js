@@ -14,9 +14,19 @@ const WebSocket = require('ws');
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
+
+// Create WebSocket server with noServer option for manual upgrade handling
+const wss = new WebSocket.Server({ noServer: true });
 
 const PORT = process.env.PORT || 8080;
+
+// Handle WebSocket upgrade manually
+server.on('upgrade', (request, socket, head) => {
+    console.log('WebSocket upgrade request received');
+    wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+    });
+});
 
 // Store connections with authentication
 const terminals = new Map(); // terminalId -> { ws: WebSocket, secretKey: string }
